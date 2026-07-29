@@ -1,6 +1,7 @@
-import emailRoutes from "./routes/email.routes";
-import dotenv from "dotenv";
 import express from "express";
+import dotenv from "dotenv";
+import emailRoutes from "./routes/email.routes";
+import authRoutes from "./routes/auth.routes";
 import { prisma } from "./lib/prisma";
 
 dotenv.config();
@@ -8,6 +9,9 @@ dotenv.config();
 const app = express();
 
 app.use(express.json());
+
+// Rutas de la API
+app.use("/api/auth", authRoutes);
 app.use(emailRoutes);
 
 app.get("/", async (req, res) => {
@@ -20,7 +24,7 @@ app.get("/", async (req, res) => {
   }
 });
 
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
   console.log(`Servidor escuchando en http://localhost:${PORT}`);

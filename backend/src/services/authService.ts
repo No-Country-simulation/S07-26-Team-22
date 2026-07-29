@@ -1,17 +1,41 @@
 import bcrypt from 'bcrypt';
-import { PrismaClient } from '@prisma/client';
+import jwt from 'jsonwebtoken';
+import { prisma } from '../lib/prisma';
 
-const prisma = new PrismaClient();
-const SALT_ROUNDS = 10; // Número de rondas de encriptación recomendadas
+const SALT_ROUNDS = 10;
+const JWT_SECRET = process.env.JWT_SECRET;
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN;
+
+export interface AdminPayload {
+  id: string;
+  email: string;
+  role: string;
+}
 
 /**
- * Registra o crea un nuevo usuario administrador encriptando su clave con bcrypt.
+ * Genera un token JWT firmado para un usuario administrador.
  */
-export async function registerAdmin(email: string, plainPassword: String, name?: string) {
-  // 1. Convertimos la clave en texto plano a un hash seguro
-  const passwordHash = await bcrypt.hash(plainPassword as string, SALT_ROUNDS);
+export function generateToken(payload: AdminPayload): string {
+  if (!JWT_SECRET || !JWT_EXPIRES_IN) {
+    throw new Error('JWT_SECRET o JWT_EXPIRES_IN no están definidos en las variables de entorno');
+  }
 
-  // 2. Guardamos el registro en la base de datos con Prisma
+  return jwt.sign(payload, JWT_SECRET, {
+    expiresIn: JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+  });
+}
+
+/**
+ * Registra un nuevo usuario administrador.
+ */
+export async function registerAdmin(email: string, plainPassword: string, name?: string) {
+  const existingAdmin = await prisma.adminUser.findUnique({ where: { email } });
+  if (existingAdmin) {
+    throw new Error('El correo electrónico ya se encuentra registrado.');
+  }
+
+  const passwordHash = await bcrypt.hash(plainPassword, SALT_ROUNDS);
+
   const newAdmin = await prisma.adminUser.create({
     data: {
       email,
@@ -21,28 +45,53 @@ export async function registerAdmin(email: string, plainPassword: String, name?:
     },
   });
 
-  return newAdmin;
+  const { passwordHash: _, ...adminWithoutPassword } = newAdmin;
+  const token = generateToken({
+    id: adminWithoutPassword.id,
+    email: adminWithoutPassword.email,
+    role: adminWithoutPassword.role,
+  });
+
+  return { user: adminWithoutPassword, token };
 }
 
 /**
- * Verifica si las credenciales de inicio de sesión son correctas.
+ * Verifica las credenciales de un administrador y genera el token de sesión.
  */
-export async function verifyAdminCredentials(email: string, plainPassword: String) {
-  // 1. Buscamos al usuario por correo
+export async function verifyAdminCredentials(email: string, plainPassword: string) {
   const admin = await prisma.adminUser.findUnique({
     where: { email },
   });
 
   if (!admin) {
-    return null; // Usuario no encontrado
+    return null;
   }
 
-  // 2. Comparamos la contraseña en texto plano ingresada contra el hash guardado
-  const isPasswordValid = await bcrypt.compare(plainPassword as string, admin.passwordHash);
-
+  const isPasswordValid = await bcrypt.compare(plainPassword, admin.passwordHash);
   if (!isPasswordValid) {
-    return null; // Contraseña incorrecta
+    return null;
   }
 
-  return admin; // Autenticación exitosa
+  const { passwordHash: _, ...adminWithoutPassword } = admin;
+  const token = generateToken({
+    id: adminWithoutPassword.id,
+    email: adminWithoutPassword.email,
+    role: adminWithoutPassword.role,
+  });
+
+  return { user: adminWithoutPassword, token };
+}
+
+/**
+ * Obtiene el perfil de un administrador por su ID.
+ */
+export async function getAdminById(id: string) {
+  const admin = await prisma.adminUser.findUnique({
+    where: { id },
+  });
+
+  if (!admin) return null;
+
+  const { passwordHash: _, ...adminWithoutPassword } = admin;
+  return adminWithoutPassword;
 }
