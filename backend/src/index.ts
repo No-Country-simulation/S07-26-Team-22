@@ -2,6 +2,8 @@ import express from "express";
 import dotenv from "dotenv";
 import emailRoutes from "./routes/email.routes";
 import authRoutes from "./routes/auth.routes";
+import calculatorRoutes from "./routes/calculator.routes";
+import outreachRoutes from "./routes/outreach.routes";
 import { prisma } from "./lib/prisma";
 
 dotenv.config();
@@ -12,6 +14,8 @@ app.use(express.json());
 
 // Rutas de la API
 app.use("/api/auth", authRoutes);
+app.use("/api", calculatorRoutes);
+app.use("/api/outreach", outreachRoutes);
 app.use(emailRoutes);
 
 app.get("/", async (req, res) => {

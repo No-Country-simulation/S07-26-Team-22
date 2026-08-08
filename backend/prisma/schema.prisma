@@ -23,12 +23,13 @@ enum RedundancyTier {
   TIER_4
 }
 
+
 enum CoolingArchitecture {
-  WATER
-  CHILLED_WATER
-  PERIMETER
-  FREE_COOLING
-  DIRECT_EXPANSION
+  AIR_COOLED
+  CONTAINED_AISLE
+  HYBRID
+  LIQUID_DTC
+  IMMERSION
 }
 
 enum LeadSegment {
@@ -191,6 +192,18 @@ model OutreachInvitation {
   sentAt      DateTime  @default(now())
   openedAt    DateTime?
   completedAt DateTime?
+  clickedAt   DateTime?
 
+  @@unique([campaignId, email])
   @@map("outreach_invitations")
+}
+
+/// Emails que no deben recibir comunicaciones de Outreach
+model Suppression {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@map("suppressions")
 }
