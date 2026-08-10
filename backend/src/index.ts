@@ -5,6 +5,7 @@ import authRoutes from "./routes/auth.routes";
 import calculatorRoutes from "./routes/calculator.routes";
 import outreachRoutes from "./routes/outreach.routes";
 import { prisma } from "./lib/prisma";
+import { trackInvitationController } from "./controllers/outreach.controller";
 
 dotenv.config();
 
@@ -27,6 +28,8 @@ app.get("/", async (req, res) => {
     res.status(500).send("Error al conectar con la base de datos ❌");
   }
 });
+
+app.get("/api/t/:token", trackInvitationController);
 
 const PORT = process.env.PORT || 3000;
 
