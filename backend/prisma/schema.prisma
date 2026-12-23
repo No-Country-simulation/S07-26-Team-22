@@ -1,0 +1,196 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated"
+}
+
+// ==========================================
+// ENUMS (Opciones fijas del sistema)
+// ==========================================
+
+enum AdminRole {
+  ADMIN
+  MEMBER
+}
+
+enum RedundancyTier {
+  TIER_1
+  TIER_2
+  TIER_3
+  TIER_4
+}
+
+enum CoolingArchitecture {
+  WATER
+  CHILLED_WATER
+  PERIMETER
+  FREE_COOLING
+  DIRECT_EXPANSION
+}
+
+enum LeadSegment {
+  ALTO
+  MEDIO
+  BAJO
+}
+
+enum LeadOrigin {
+  ORGANIC
+  CAMPAIGN
+  EVENT
+}
+
+enum ReportStatus {
+  PENDING
+  DOWNLOADED
+}
+
+enum InvitationStatus {
+  SENT
+  OPENED
+  COMPLETED
+}
+
+// ==========================================
+// MODELOS DE DATOS
+// ==========================================
+
+/// Usuarios del equipo interno con acceso al panel de administración
+model AdminUser {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String    // Almacena el hash generado por bcrypt
+  name         String?
+  role         AdminRole @default(MEMBER)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@map("admin_users")
+}
+
+/// Leads u Operadores de Data Center capturados por la plataforma
+model Lead {
+  id           String       @id @default(uuid())
+  email        String       @unique
+  name         String?
+  company      String?
+  title        String?      // Ej: "VP de Operaciones"
+  segment      LeadSegment? // ALTO, MEDIO, BAJO
+  mainGap      String?      // Brecha principal (Ej: "Enfriamiento")
+  origin       LeadOrigin   @default(ORGANIC)
+  reportStatus ReportStatus @default(PENDING)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relaciones
+  calculatorResults    CalculatorResult[]
+  benchmarkSubmissions BenchmarkSubmission[]
+  outreachInvitations  OutreachInvitation[]
+
+  @@map("leads")
+}
+
+/// Entradas y resultados de la Calculadora de Ineficiencia Energética
+model CalculatorResult {
+  id     String  @id @default(uuid())
+  leadId String?
+  lead   Lead?   @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  // Inputs ingresados por el usuario
+  itCapacityMw        Float // Carga de TI en MW (ej. 4.2)
+  currentPue          Float // PUE actual (ej. 1.60)
+  electricityCostUsd  Float // Costo USD/kWh (ej. 0.14)
+  redundancyTier      RedundancyTier
+  coolingArchitecture CoolingArchitecture
+  annualGrowthPct     Float // Crecimiento anual esperado % (ej. 12)
+  targetPue           Float? // PUE objetivo opcional (ej. 1.23)
+
+  // Resultados calculados (Almacenados para acelerar la generación del PDF)
+  annualEnergyCostUsd          Float // Costo energético anual ($)
+  nonProducingCapacityCostUsd  Float // Costo de capacidad no productiva ($)
+  achievableSavingsUsd         Float // Ahorro anual alcanzable ($)
+  estimatedRoiMonths           Int?  // Retorno estimado de inversión en meses
+
+  createdAt DateTime @default(now())
+
+  @@map("calculator_results")
+}
+
+/// Registro del cuestionario del Benchmark de Madurez
+model BenchmarkSubmission {
+  id     String @id @default(uuid())
+  leadId String
+  lead   Lead   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  overallScore  Float  // Score general (1.0 a 5.0)
+  percentile    Int    // Percentil frente a la industria (ej. 14)
+  maturityLevel String // Nivel de madurez (ej. "En desarrollo")
+  
+  /// Estructura JSON flexible para guardar las respuestas crudas del cuestionario
+  answers       Json?  
+
+  createdAt DateTime @default(now())
+
+  // Relaciones
+  dimensionScores BenchmarkDimensionScore[]
+
+  @@map("benchmark_submissions")
+}
+
+/// Puntuaciones específicas por cada dimensión del Benchmark
+model BenchmarkDimensionScore {
+  id           String              @id @default(uuid())
+  submissionId String
+  submission   BenchmarkSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  dimensionName       String // Ej: "Eficiencia energética", "Enfriamiento", "Sostenibilidad", etc.
+  score               Float  // Puntaje obtenido (1.0 - 5.0)
+  industryAvg         Float  // Promedio de la industria
+  finding             String? @db.Text // Hallazgo para el reporte PDF
+  recommendation      String? @db.Text // Recomendación/Quick Win
+  estimatedSavingsUsd Float? // Ahorro proyectado
+
+  @@map("benchmark_dimension_scores")
+}
+
+/// Campañas del sistema de Outreach
+model Campaign {
+  id             String   @id @default(uuid())
+  name           String   // Ej: "Onboarding Q3 – data centers LATAM"
+  description    String?
+  sentCount      Int      @default(0)
+  openedCount    Int      @default(0)
+  completedCount Int      @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relaciones
+  invitations OutreachInvitation[]
+
+  @@map("campaigns")
+}
+
+/// Registro de invitaciones enviadas a clientes potenciales
+model OutreachInvitation {
+  id         String   @id @default(uuid())
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  leadId String?
+  lead   Lead?   @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  email  String
+  token  String           @unique @default(uuid()) // Token de rastreo de apertura y completitud
+  status InvitationStatus @default(SENT)
+
+  sentAt      DateTime  @default(now())
+  openedAt    DateTime?
+  completedAt DateTime?
+
+  @@map("outreach_invitations")
+}
